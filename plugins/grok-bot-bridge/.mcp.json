@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "grok-bot-bridge": {
+      "type": "http",
+      "url": "${GROK_BRIDGE_URL}",
+      "headers": {
+        "Authorization": "Bearer ${GROK_BRIDGE_TOKEN}"
+      }
+    }
+  }
+}

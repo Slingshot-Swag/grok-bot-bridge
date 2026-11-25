@@ -1,0 +1,14 @@
+{
+  "name": "slingshot",
+  "owner": { "name": "Use Slingshot LLC" },
+  "metadata": { "description": "Open-source Claude plugins from Use Slingshot LLC." },
+  "plugins": [
+    {
+      "name": "grok-bot-bridge",
+      "source": "./plugins/grok-bot-bridge",
+      "description": "Let Claude send messages and tasks to your Grok Bot and read its replies.",
+      "version": "0.1.0",
+      "license": "MIT"
+    }
+  ]
+}

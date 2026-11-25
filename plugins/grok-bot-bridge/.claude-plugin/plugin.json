@@ -1,0 +1,10 @@
+{
+  "name": "grok-bot-bridge",
+  "version": "0.1.0",
+  "description": "Let Claude send messages and tasks to your Grok Bot and read its replies, through a small relay you host.",
+  "author": { "name": "Use Slingshot LLC" },
+  "homepage": "https://github.com/Slingshot-Swag/grok-bot-bridge",
+  "repository": "https://github.com/Slingshot-Swag/grok-bot-bridge",
+  "license": "MIT",
+  "keywords": ["grok", "grok-bot", "webhook", "agent-to-agent", "mcp"]
+}

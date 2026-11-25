@@ -1,0 +1,20 @@
+{
+  "name": "grok-bot-bridge-switchboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Relay between Claude and a Grok Bot: MCP server for Claude, webhook sender and reply endpoint for the Bot.",
+  "license": "MIT",
+  "author": "Use Slingshot LLC",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/e2e.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261124.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "grok-bot-bridge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "SWITCHBOARD", "class_name": "Switchboard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Switchboard"] }],
+  // Optional tuning. Secrets (SWITCHBOARD_TOKEN, GROK_BOT_WEBHOOK_URL,
+  // GROK_BOT_WEBHOOK_KEY) are set with `wrangler secret put`, never here.
+  "vars": {
+    "MAX_MESSAGES_PER_HOUR": "60",
+    "MAX_THREAD_TURNS": "20",
+    "REPLY_TTL_HOURS": "24",
+    "RETENTION_DAYS": "7"
+  }
+}
