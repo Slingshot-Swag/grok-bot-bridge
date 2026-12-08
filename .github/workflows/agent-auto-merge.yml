@@ -1,0 +1,115 @@
+name: agent auto-merge
+
+# Turns on GitHub auto-merge (squash) for low-risk Cursor agent pull requests
+# that opt in with a line `Auto-merge: yes` in the body, and turns it off when
+# that line is removed or a line `Auto-merge: no` is added. Shared from
+# Slingshot-Swag/company-score-card; see its README, "Agent pull requests".
+#
+# pull_request_target runs the copy of this file on the base branch, so a pull
+# request cannot change the rules that decide whether it merges. The head
+# branch is never checked out and nothing from it is executed. The body is
+# only matched against two fixed lines.
+#
+# The merge is made with GITHUB_TOKEN, so GitHub will not start other Actions
+# workflows from that push. A Forge push-to-deploy webhook on main still
+# runs. A required status check on main is what holds the merge until CI
+# passes; with none required, this workflow does nothing.
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: agent-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    if: >-
+      startsWith(github.event.pull_request.head.ref, 'cursor/')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable or disable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+
+          # `cursoragent` authors the commits on agent pull requests opened
+          # under a person's account. `cursor[bot]` is the
+          # Cursor GitHub App when it opens the pull request itself.
+          pr=$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")
+          body=$(jq -r '.body // ""' <<<"$pr" | tr -d '\r')
+          state=$(jq -r '.state' <<<"$pr")
+          draft=$(jq -r '.draft' <<<"$pr")
+          auto_merge_by=$(jq -r '.auto_merge.enabled_by.login // ""' <<<"$pr")
+
+          reason=""
+          if [[ "$HEAD_REF" != cursor/* ]]; then
+            reason="head branch does not start with cursor/"
+          elif [[ "$HEAD_REPO" != "$GH_REPO" ]]; then
+            reason="pull request is from a fork"
+          elif [[ "$state" != "open" ]]; then
+            reason="pull request is not open"
+          elif [[ "$draft" == "true" ]]; then
+            reason="pull request is a draft"
+          elif grep -Eq '^[[:space:]]*Auto-merge:[[:space:]]*no[[:space:]]*$' <<<"$body"; then
+            reason="body says Auto-merge: no"
+          elif ! grep -Eq '^[[:space:]]*Auto-merge:[[:space:]]*yes[[:space:]]*$' <<<"$body"; then
+            reason="body has no Auto-merge: yes line"
+          else
+            # --jq runs per page, so a pull request with more than one page of
+            # commits is still checked in full.
+            verdict=$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/commits" --jq '
+              .[] | if (.author.login != "cursoragent" and .author.login != "cursor[bot]")
+                      or (.committer.login != "cursoragent" and .committer.login != "cursor[bot]")
+                    then "other"
+                    else "ok"
+                    end
+            ')
+            if [[ -z "$verdict" ]]; then
+              reason="pull request has no commits"
+            elif grep -qx other <<<"$verdict"; then
+              reason="a commit is not by cursoragent or cursor[bot]"
+            else
+              changed=$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files" \
+                --jq '.[] | select(.filename | startswith(".github/")) | .filename')
+              if [[ -n "$changed" ]]; then
+                reason="pull request changes files under .github/"
+              elif ! rules=$(gh api "repos/$GH_REPO/rules/branches/$BASE_BRANCH"); then
+                reason="could not read branch rules for $BASE_BRANCH"
+              else
+                required=$(jq '[.[] | select(.type == "required_status_checks")] | length' <<<"$rules")
+                if [[ "$required" == "0" ]]; then
+                  reason="$BASE_BRANCH has no required status check, so auto-merge would merge before CI"
+                  echo "::warning::$reason"
+                fi
+              fi
+            fi
+          fi
+
+          if [[ -z "$reason" ]]; then
+            if [[ -n "$auto_merge_by" ]]; then
+              echo "Auto-merge already enabled by $auto_merge_by."
+            else
+              gh pr merge "$PR_NUMBER" --auto --squash
+              echo "Auto-merge (squash) enabled."
+            fi
+          else
+            echo "Not eligible: $reason."
+            if [[ "$auto_merge_by" == "github-actions[bot]" ]]; then
+              gh pr merge "$PR_NUMBER" --disable-auto
+              echo "Auto-merge disabled."
+            fi
+          fi
